@@ -52,3 +52,40 @@
   pointer-events: none;
   border: 1px solid rgba(255, 255, 255, 0.15);
 }
+
+.fb-focus-quick-block-btn {
+  width: 36px;
+  height: 36px;
+  min-width: 36px;
+  min-height: 36px;
+  border-radius: 50%;
+  border: none;
+  background: transparent;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  margin: 0 2px 0 0;
+  flex-shrink: 0;
+  transition: background-color 0.15s ease, transform 0.1s ease;
+}
+
+.fb-focus-quick-block-btn[data-theme="dark"]:hover {
+  background-color: rgba(255, 255, 255, 0.1);
+}
+
+.fb-focus-quick-block-btn[data-theme="light"]:hover {
+  background-color: rgba(0, 0, 0, 0.06);
+}
+
+.fb-focus-quick-block-btn:active {
+  transform: scale(0.92);
+}
+
+.fb-focus-quick-block-btn svg {
+  width: 20px;
+  height: 20px;
+  display: block;
+  pointer-events: none;
+}

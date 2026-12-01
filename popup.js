@@ -23,10 +23,15 @@
 
     zone1Chips: document.getElementById("zone1Chips"),
     zone1Input: document.getElementById("zone1Input"),
+    zone1AddBtn: document.getElementById("zone1AddBtn"),
+
     zone2Chips: document.getElementById("zone2Chips"),
     zone2Input: document.getElementById("zone2Input"),
+    zone2AddBtn: document.getElementById("zone2AddBtn"),
+
     zone3Chips: document.getElementById("zone3Chips"),
-    zone3Input: document.getElementById("zone3Input")
+    zone3Input: document.getElementById("zone3Input"),
+    zone3AddBtn: document.getElementById("zone3AddBtn")
   };
 
   function showSaved() {
@@ -104,7 +109,18 @@
     }
   }
 
-  function bindTagInput(inputEl, chipsEl, zoneKey, options) {
+  const flushCallbacks = [];
+
+  function bindTagInput(inputEl, addBtnEl, chipsEl, zoneKey, options) {
+    function commitInput() {
+      if (inputEl.value.trim()) {
+        addItemsToZone(zoneKey, inputEl.value, options, chipsEl);
+        inputEl.value = "";
+      }
+    }
+
+    flushCallbacks.push(commitInput);
+
     inputEl.addEventListener("keydown", (e) => {
       const triggerKeys = options.splitBySpace
         ? ["Enter", ",", " "]
@@ -112,29 +128,42 @@
 
       if (triggerKeys.includes(e.key)) {
         e.preventDefault();
-        if (inputEl.value.trim()) {
-          addItemsToZone(zoneKey, inputEl.value, options, chipsEl);
-          inputEl.value = "";
-        }
+        commitInput();
       }
     });
 
+    // Khi dán vào ô trống -> tự động thêm thành tag & lưu ngay lập tức
     inputEl.addEventListener("paste", (e) => {
       const pasted = (e.clipboardData || window.clipboardData).getData("text");
-      if (pasted && (pasted.includes(",") || pasted.includes("\n") || (options.splitBySpace && pasted.includes(" ")))) {
+      if (!pasted || !pasted.trim()) return;
+
+      const wasEmpty = !inputEl.value.trim();
+      const hasSeparator =
+        pasted.includes(",") ||
+        pasted.includes("\n") ||
+        (options.splitBySpace && pasted.includes(" "));
+
+      if (wasEmpty || hasSeparator) {
         e.preventDefault();
-        addItemsToZone(zoneKey, pasted, options, chipsEl);
+        const combined = wasEmpty ? pasted : inputEl.value + " " + pasted;
+        addItemsToZone(zoneKey, combined, options, chipsEl);
         inputEl.value = "";
       }
     });
 
-    inputEl.addEventListener("blur", () => {
-      if (inputEl.value.trim()) {
-        addItemsToZone(zoneKey, inputEl.value, options, chipsEl);
-        inputEl.value = "";
-      }
+    addBtnEl.addEventListener("click", () => {
+      commitInput();
+      inputEl.focus();
     });
+
+    inputEl.addEventListener("blur", commitInput);
   }
+
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "hidden") {
+      flushCallbacks.forEach((fn) => fn());
+    }
+  });
 
   function renderAll() {
     els.enabledToggle.checked = !!state.enabled;
@@ -185,19 +214,19 @@
     });
   });
 
-  bindTagInput(els.zone1Input, els.zone1Chips, "zone1Entities", {
+  bindTagInput(els.zone1Input, els.zone1AddBtn, els.zone1Chips, "zone1Entities", {
     splitByComma: true,
     splitBySpace: false,
     isHashtag: false
   });
 
-  bindTagInput(els.zone2Input, els.zone2Chips, "zone2Tags", {
+  bindTagInput(els.zone2Input, els.zone2AddBtn, els.zone2Chips, "zone2Tags", {
     splitByComma: true,
     splitBySpace: false,
     isHashtag: false
   });
 
-  bindTagInput(els.zone3Input, els.zone3Chips, "zone3Hashtags", {
+  bindTagInput(els.zone3Input, els.zone3AddBtn, els.zone3Chips, "zone3Hashtags", {
     splitByComma: true,
     splitBySpace: true,
     isHashtag: true

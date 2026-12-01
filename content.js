@@ -18,10 +18,14 @@
   const tempRevealed = new WeakSet();
   const countedReelKeys = new Set();
 
-  const POST_MENU_SELECTOR = [
+  const SINGLE_POST_MENU_SELECTOR = [
     '[aria-label^="Hành động đối với bài viết này"]',
     '[aria-label^="Hành động với bài viết này"]',
-    '[aria-label^="Actions for this post"]',
+    '[aria-label^="Actions for this post"]'
+  ].join(",");
+
+  const POST_MENU_SELECTOR = [
+    SINGLE_POST_MENU_SELECTOR,
     '[aria-label^="Ẩn bài viết"]',
     '[aria-label^="Hide post"]',
     '[aria-label^="Ẩn quảng cáo"]',
@@ -40,13 +44,16 @@
   ].join(",");
 
   // --- Chuẩn hóa văn bản ---
-  function normalizeText(str) {
+  function normalizeRawKeepCase(str) {
     return (str || "")
       .normalize("NFC")
       .replace(/[\u200B-\u200F\uFEFF\u2060]/g, "")
       .replace(/\s+/g, " ")
-      .trim()
-      .toLowerCase();
+      .trim();
+  }
+
+  function normalizeText(str) {
+    return normalizeRawKeepCase(str).toLowerCase();
   }
 
   function stripDecoyFacebookText(str) {
@@ -94,6 +101,45 @@
       }));
   }
 
+  function isCommentArticle(node) {
+    if (!node || node.nodeType !== Node.ELEMENT_NODE) return false;
+    if (node.getAttribute("role") !== "article") return false;
+
+    if (node.parentElement?.closest('[role="article"]')) {
+      return true;
+    }
+
+    const aria = normalizeText(node.getAttribute("aria-label") || "");
+    if (
+      aria.startsWith("bình luận") ||
+      aria.startsWith("phản hồi") ||
+      aria.startsWith("comment") ||
+      aria.startsWith("reply")
+    ) {
+      return true;
+    }
+    return false;
+  }
+
+  function isInsideComment(node, rootPost) {
+    if (node.closest("form")) return true;
+    let cur = node;
+    while (cur && cur !== rootPost) {
+      if (isCommentArticle(cur)) return true;
+      cur = cur.parentElement;
+    }
+    return false;
+  }
+
+  function hasInnerCommentOrForm(node) {
+    if (node.querySelector("form, .fb-focus-preview-bar")) return true;
+    const articles = node.querySelectorAll('[role="article"]');
+    for (const art of articles) {
+      if (isCommentArticle(art)) return true;
+    }
+    return false;
+  }
+
   // --- Trích xuất text bỏ qua bình luận và chữ nhiễu ---
   function collectInnerTextWithoutComments(node, isRoot) {
     if (!node || node.nodeType !== Node.ELEMENT_NODE) return "";
@@ -102,14 +148,18 @@
     if (tag === "SCRIPT" || tag === "STYLE" || tag === "NOSCRIPT" || tag === "SVG" || tag === "FORM") {
       return "";
     }
-    if (node.classList && node.classList.contains("fb-focus-preview-bar")) {
+    if (
+      node.classList &&
+      (node.classList.contains("fb-focus-preview-bar") ||
+        node.classList.contains("fb-focus-quick-block-btn"))
+    ) {
       return "";
     }
-    if (!isRoot && node.getAttribute("role") === "article") {
+    if (!isRoot && isCommentArticle(node)) {
       return "";
     }
 
-    if (!node.querySelector('[role="article"], form, .fb-focus-preview-bar')) {
+    if (!hasInnerCommentOrForm(node)) {
       return node.innerText || "";
     }
 
@@ -132,30 +182,39 @@
     const headerChunks = [];
     const headerSelectors = [
       "h1", "h2", "h3", "h4",
-      "strong",
+      "strong", "b",
       '[data-ad-rendering-role="profile_name"]',
+      'a[role="link"]',
       'a[href*="/gaming/"]',
       'a[href*="/games/"]',
       'a[href*="/groups/"]'
     ].join(",");
 
     postEl.querySelectorAll(headerSelectors).forEach((n) => {
-      const parentArt = n.closest('[role="article"]');
-      if (parentArt && parentArt !== postEl && postEl.contains(parentArt)) return;
+      if (isInsideComment(n, postEl)) return;
+
       const t = stripDecoyFacebookText(normalizeText(n.innerText || n.textContent || ""));
       if (t) headerChunks.push(t);
+
+      const aria = n.getAttribute("aria-label");
+      if (aria) headerChunks.push(normalizeText(aria));
+    });
+
+    postEl.querySelectorAll(POST_MENU_SELECTOR).forEach((btn) => {
+      if (isInsideComment(btn, postEl)) return;
+      const aria = btn.getAttribute("aria-label");
+      if (aria) headerChunks.push(normalizeText(aria));
     });
 
     const hashtagChunks = [];
     postEl.querySelectorAll('a[href*="/hashtag/"]').forEach((a) => {
-      const parentArt = a.closest('[role="article"]');
-      if (parentArt && parentArt !== postEl && postEl.contains(parentArt)) return;
+      if (isInsideComment(a, postEl)) return;
       const t = normalizeText(a.innerText || a.textContent || "");
       if (t) hashtagChunks.push(t);
     });
 
     if (fullText) {
-      headerChunks.push(fullText.slice(0, 600));
+      headerChunks.push(fullText.slice(0, 2000));
     }
 
     return {
@@ -201,7 +260,21 @@
     return { matched: false };
   }
 
-  // --- Thống kê & Ẩn bài ---
+  // --- Thông báo nổi & Thống kê ---
+  function showToast(message) {
+    let toast = document.querySelector(".fb-focus-reel-overlay");
+    if (!toast) {
+      toast = document.createElement("div");
+      toast.className = "fb-focus-reel-overlay";
+      document.body.appendChild(toast);
+    }
+    toast.textContent = message;
+    clearTimeout(toast._hideTimer);
+    toast._hideTimer = setTimeout(() => {
+      toast.remove();
+    }, 2400);
+  }
+
   function incrementStat(type) {
     if (type === "post") {
       config.stats.hiddenPosts = (config.stats.hiddenPosts || 0) + 1;
@@ -278,6 +351,211 @@
       .forEach(restoreElement);
   }
 
+  function removeAllQuickBlockButtons() {
+    document.querySelectorAll(".fb-focus-quick-block-btn").forEach((b) => b.remove());
+  }
+
+  // --- Nhận diện Dark/Light mode & Trích xuất tên kênh ---
+  function isDarkSurface(el) {
+    let cur = el;
+    while (cur && cur !== document.documentElement) {
+      const bg = getComputedStyle(cur).backgroundColor;
+      const m = bg && bg.match(/rgba?\((\d+),\s*(\d+),\s*(\d+)(?:,\s*([\d.]+))?\)/);
+      if (m && (m[4] === undefined || parseFloat(m[4]) > 0.2)) {
+        const lum = 0.299 * +m[1] + 0.587 * +m[2] + 0.114 * +m[3];
+        return lum < 128;
+      }
+      cur = cur.parentElement;
+    }
+    return document.documentElement.classList.contains("__fb-dark-mode");
+  }
+
+  function extractEntityNameFromPost(postEl, menuBtn) {
+    const isInsideGroupPage = /^\/groups\//.test(location.pathname);
+
+    if (!isInsideGroupPage) {
+      const groupLinks = postEl.querySelectorAll('a[href*="/groups/"]');
+      for (const a of groupLinks) {
+        if (isInsideComment(a, postEl)) continue;
+        const href = a.getAttribute("href") || "";
+        if (href.includes("/user/") || href.includes("/posts/") || href.includes("/permalink/")) continue;
+
+        const txt = stripDecoyFacebookText(normalizeRawKeepCase(a.innerText || a.textContent || ""));
+        const lower = txt.toLowerCase();
+        if (
+          txt &&
+          txt.length >= 2 &&
+          txt.length <= 120 &&
+          lower !== "tham gia" &&
+          lower !== "join" &&
+          !/^\d+\s*(giờ|phút|ngày|tuần|tháng|năm|h|m|d|w)\b/.test(lower)
+        ) {
+          return txt;
+        }
+      }
+    }
+
+    const menuButtons = [menuBtn, ...postEl.querySelectorAll(POST_MENU_SELECTOR)].filter(Boolean);
+    for (const btn of menuButtons) {
+      const aria = (btn.getAttribute("aria-label") || "").normalize("NFC").trim();
+      const m = aria.match(
+        /^(?:hành động đối với bài viết này của|hành động với bài viết này của|ẩn bài viết của|actions for this post by|hide post from)\s+(.+)$/i
+      );
+      if (m && m[1]) {
+        return m[1].trim();
+      }
+    }
+
+    const headerNodes = postEl.querySelectorAll(
+      '[data-ad-rendering-role="profile_name"], h2 a, h3 a, h4 a, h2, h3, h4, strong'
+    );
+    for (const node of headerNodes) {
+      if (isInsideComment(node, postEl)) continue;
+      let txt = stripDecoyFacebookText(normalizeRawKeepCase(node.innerText || node.textContent || ""));
+      txt = txt.split(/\n/)[0].replace(/\s*·\s*(theo dõi|follow|tham gia|join).*$/i, "").trim();
+      const lower = txt.toLowerCase();
+      if (
+        txt &&
+        txt.length >= 2 &&
+        txt.length <= 120 &&
+        lower !== "facebook" &&
+        lower !== "theo dõi" &&
+        lower !== "tham gia" &&
+        lower !== "gợi ý cho bạn" &&
+        lower !== "suggested for you"
+      ) {
+        return txt;
+      }
+    }
+
+    return "";
+  }
+
+  function addChannelToZone1(channelName) {
+    const cleanName = normalizeRawKeepCase(channelName);
+    if (!cleanName) return;
+
+    chrome.storage.local.get({ zone1Entities: DEFAULTS.zone1Entities }, (res) => {
+      const list = Array.isArray(res.zone1Entities) ? [...res.zone1Entities] : [];
+      const exists = list.some((item) => item.toLowerCase() === cleanName.toLowerCase());
+
+      if (!exists) {
+        list.push(cleanName);
+        chrome.storage.local.set({ zone1Entities: list }, () => {
+          showToast(`🚫 Đã thêm "${cleanName}" vào Vùng 1`);
+        });
+      } else {
+        showToast(`🚫 "${cleanName}" đã có trong Vùng 1`);
+      }
+    });
+  }
+
+  // Tìm hàng flex ngang toàn phần tiêu đề (tránh chèn vào hộp cố định chiều rộng bọc 2 nút ••• và ✕)
+  function findQuickButtonInsertPoint(menuBtn) {
+    let slot = menuBtn;
+    let tightFlex = null;
+
+    for (let i = 0; i < 6 && slot && slot.parentElement; i++) {
+      const parent = slot.parentElement;
+      const pStyle = getComputedStyle(parent);
+      const pRect = parent.getBoundingClientRect();
+
+      if (
+        pStyle.display.includes("flex") &&
+        !pStyle.flexDirection.startsWith("column") &&
+        pRect.height > 0 &&
+        pRect.height <= 140
+      ) {
+        if (pRect.width >= 260) {
+          // Đây là hàng tiêu đề rộng chứa [Avatar] [Tên] [Cụm nút] -> chèn bên ngoài cụm nút
+          return { container: parent, beforeNode: slot, expandContainer: false };
+        }
+        if (!tightFlex) {
+          tightFlex = { container: parent, beforeNode: slot, expandContainer: true };
+        }
+      }
+
+      slot = parent;
+    }
+
+    return tightFlex;
+  }
+
+  function ensureQuickBlockButton(postEl) {
+    if (postEl.querySelector(".fb-focus-quick-block-btn")) return;
+
+    const menuButtons = postEl.querySelectorAll(SINGLE_POST_MENU_SELECTOR);
+    let menuBtn = null;
+    for (const btn of menuButtons) {
+      if (!isInsideComment(btn, postEl)) {
+        menuBtn = btn;
+        break;
+      }
+    }
+    if (!menuBtn) return;
+
+    const insertInfo = findQuickButtonInsertPoint(menuBtn);
+    if (!insertInfo) return;
+
+    if (insertInfo.container.querySelector(".fb-focus-quick-block-btn")) return;
+
+    const menuRect = menuBtn.getBoundingClientRect();
+    if (menuRect.width === 0 || menuRect.height === 0) return;
+
+    const dark = isDarkSurface(postEl);
+    const quickBtn = document.createElement("button");
+    quickBtn.type = "button";
+    quickBtn.className = "fb-focus-quick-block-btn";
+    quickBtn.dataset.theme = dark ? "dark" : "light";
+    quickBtn.title = "Chặn kênh/trang này (thêm vào Vùng 1)";
+    quickBtn.setAttribute("aria-label", "Chặn kênh này và thêm vào Vùng 1");
+
+    quickBtn.style.color = dark ? "#b0b3b8" : "#65676b";
+
+    // Biểu tượng hình tròn có gạch chéo (Block)
+    quickBtn.innerHTML = `
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+        <circle cx="12" cy="12" r="9"></circle>
+        <line x1="5.64" y1="5.64" x2="18.36" y2="18.36"></line>
+      </svg>
+    `;
+
+    quickBtn.addEventListener("click", (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      e.stopImmediatePropagation();
+
+      let name = extractEntityNameFromPost(postEl, menuBtn);
+      if (!name) {
+        const manual = window.prompt("Không tự nhận diện được tên kênh. Nhập tên cần thêm vào Vùng 1:");
+        if (manual && manual.trim()) name = manual.trim();
+      }
+      if (name) {
+        addChannelToZone1(name);
+      }
+    });
+
+    if (insertInfo.expandContainer) {
+      const cRect = insertInfo.container.getBoundingClientRect();
+      insertInfo.container.style.width = "auto";
+      insertInfo.container.style.maxWidth = "none";
+      insertInfo.container.style.minWidth = Math.ceil(cRect.width + 38) + "px";
+      insertInfo.container.style.flexShrink = "0";
+    }
+
+    insertInfo.container.insertBefore(quickBtn, insertInfo.beforeNode);
+
+    // Căn thẳng hàng dọc tuyệt đối với nút •••
+    const btnRect = quickBtn.getBoundingClientRect();
+    const menuCenterY = menuRect.top + menuRect.height / 2;
+    const btnCenterY = btnRect.top + btnRect.height / 2;
+    const diffY = Math.round(menuCenterY - btnCenterY);
+    if (diffY !== 0 && Math.abs(diffY) <= 40) {
+      quickBtn.style.position = "relative";
+      quickBtn.style.top = diffY + "px";
+    }
+  }
+
   // --- Tìm khung bài viết độc lập ---
   function isComposerNode(el) {
     if (!el) return false;
@@ -288,12 +566,11 @@
   }
 
   function findPostCardFromAnchor(anchor) {
-    let el = anchor;
-
-    const closestArticle = anchor.closest('[role="article"]');
-    if (closestArticle && closestArticle.parentElement?.closest('[role="article"]')) {
+    if (isCommentArticle(anchor.closest('[role="article"]'))) {
       return null;
     }
+
+    let el = anchor;
 
     for (let depth = 0; depth < 20 && el && el.parentElement; depth++) {
       if (
@@ -323,7 +600,7 @@
         break;
       }
 
-      if (parent.querySelectorAll(POST_MENU_SELECTOR).length >= 2) break;
+      if (parent.querySelectorAll(SINGLE_POST_MENU_SELECTOR).length >= 2) break;
       if (parent.querySelectorAll("[aria-posinset]").length >= 2) break;
       if (parent.querySelectorAll('[data-pagelet^="FeedUnit_"]').length >= 2) break;
       if (!isComposerNode(el) && isComposerNode(parent)) break;
@@ -339,7 +616,7 @@
 
     if (!el || el === document.body) return null;
     if (el.querySelector('[role="feed"], [role="main"], [role="navigation"]')) return null;
-    if (el.querySelectorAll(POST_MENU_SELECTOR).length > 1) return null;
+    if (el.querySelectorAll(SINGLE_POST_MENU_SELECTOR).length > 1) return null;
     if (isComposerNode(el)) return null;
 
     const rect = el.getBoundingClientRect();
@@ -354,7 +631,11 @@
 
     scope.querySelectorAll('[aria-posinset], [data-pagelet^="FeedUnit_"]').forEach((el) => {
       const rect = el.getBoundingClientRect();
-      if (rect.height >= 60 && el.querySelectorAll(POST_MENU_SELECTOR).length <= 1) {
+      if (
+        rect.height >= 60 &&
+        rect.width >= 260 &&
+        el.querySelectorAll(SINGLE_POST_MENU_SELECTOR).length <= 1
+      ) {
         rawSet.add(el);
       }
     });
@@ -440,7 +721,6 @@
     for (const post of posts) {
       if (post.dataset.fbFocusHidden === "1" || tempRevealed.has(post)) continue;
 
-      // Nhận diện khay "Reels" ngang trên bảng tin
       if (countDistinctReelIds(post) >= 2) {
         if (config.hideReelsTrayOnFeed || config.hideAllSuggested) {
           applyHideToPost(
@@ -460,6 +740,8 @@
       const match = matchTextAgainstRules(headerText, fullText);
       if (match.matched) {
         applyHideToPost(post, match, "post");
+      } else {
+        ensureQuickBlockButton(post);
       }
     }
   }
@@ -467,20 +749,6 @@
   // --- Xử lý trình xem Facebook Reels (/reel/... hoặc /reels/...) ---
   function isReelsPage() {
     return /^\/reels?(\/|$)/.test(location.pathname);
-  }
-
-  function showReelToast(message) {
-    let toast = document.querySelector(".fb-focus-reel-overlay");
-    if (!toast) {
-      toast = document.createElement("div");
-      toast.className = "fb-focus-reel-overlay";
-      document.body.appendChild(toast);
-    }
-    toast.textContent = message;
-    clearTimeout(toast._hideTimer);
-    toast._hideTimer = setTimeout(() => {
-      toast.remove();
-    }, 2200);
   }
 
   function findActiveVideo() {
@@ -604,14 +872,14 @@
         if (now - lastReelSkipAt > 850 && consecutiveReelSkips < 12) {
           lastReelSkipAt = now;
           consecutiveReelSkips += 1;
-          showReelToast(`🛡️ Đang bỏ qua Reel (${reason})...`);
+          showToast(`🚫 Đang bỏ qua Reel (${reason})...`);
           goToNextReel();
         } else if (consecutiveReelSkips >= 12) {
-          showReelToast("🛡️ Đã dừng tự động lướt sau 12 Reel liên tiếp bị lọc.");
+          showToast("🚫 Đã dừng tự động lướt sau 12 Reel liên tiếp bị lọc.");
         }
       } else {
         slide.style.opacity = "0.06";
-        showReelToast(`🛡️ Đã ẩn Reel (${reason})`);
+        showToast(`🚫 Đã ẩn Reel (${reason})`);
       }
     } else {
       consecutiveReelSkips = 0;
@@ -640,6 +908,8 @@
 
       if (config.enabled) {
         scheduleScan();
+      } else {
+        removeAllQuickBlockButtons();
       }
     });
   }
