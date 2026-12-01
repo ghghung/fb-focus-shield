@@ -1,0 +1,54 @@
+.fb-focus-hidden-el {
+  display: none !important;
+}
+
+.fb-focus-preview-wrap {
+  border: 1px dashed #6366f1 !important;
+  border-radius: 10px !important;
+  margin: 8px 0 !important;
+  padding: 10px 14px !important;
+  background: rgba(99, 102, 241, 0.08) !important;
+  color: #4b5563 !important;
+  font-family: system-ui, -apple-system, sans-serif !important;
+  font-size: 13px !important;
+}
+
+.fb-focus-preview-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.fb-focus-preview-btn {
+  background: #6366f1;
+  color: #fff;
+  border: none;
+  border-radius: 6px;
+  padding: 4px 10px;
+  font-size: 12px;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.fb-focus-preview-btn:hover {
+  background: #4f46e5;
+}
+
+.fb-focus-reel-overlay {
+  position: fixed;
+  top: 72px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 999999;
+  background: rgba(17, 24, 39, 0.92);
+  color: #fff;
+  padding: 10px 18px;
+  border-radius: 999px;
+  font-family: system-ui, -apple-system, sans-serif;
+  font-size: 13px;
+  font-weight: 500;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+  pointer-events: none;
+  border: 1px solid rgba(255, 255, 255, 0.15);
+}

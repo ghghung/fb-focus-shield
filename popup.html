@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>FB Focus Shield</title>
+  <link rel="stylesheet" href="popup.css" />
+</head>
+<body>
+  <div class="app">
+    <header class="header">
+      <div class="brand">
+        <span class="logo">🛡️</span>
+        <div>
+          <h1>FB Focus Shield</h1>
+          <p class="subtitle">Tránh xao nhãng Facebook &amp; Reels</p>
+        </div>
+      </div>
+      <div class="header-actions">
+        <button id="openFullBtn" class="icon-btn" title="Mở rộng sang tab lớn">⛶</button>
+        <label class="switch" title="Bật / Tắt tiện ích">
+          <input type="checkbox" id="enabledToggle" />
+          <span class="slider"></span>
+        </label>
+      </div>
+    </header>
+
+    <section class="stats-bar">
+      <div class="stat-item">
+        <span>Bài viết đã ẩn:</span>
+        <strong id="hiddenPostsCount">0</strong>
+      </div>
+      <div class="stat-item">
+        <span>Reels đã chặn:</span>
+        <strong id="hiddenReelsCount">0</strong>
+      </div>
+      <button id="resetStatsBtn" class="link-btn">Đặt lại số đếm</button>
+    </section>
+
+    <section class="toggles-card">
+      <label class="check-row">
+        <input type="checkbox" id="autoSkipReelsToggle" />
+        <span>Tự động lướt sang Reel tiếp theo nếu Reel bị ẩn</span>
+      </label>
+      <label class="check-row">
+        <input type="checkbox" id="hideReelsTrayToggle" />
+        <span>Ẩn hẳn khay đề xuất "Reels" ngay trên bảng tin</span>
+      </label>
+      <label class="check-row">
+        <input type="checkbox" id="hideAllSuggestedToggle" />
+        <span>Ẩn TẤT CẢ bài viết "Gợi ý cho bạn" / Reels đề xuất</span>
+      </label>
+      <label class="check-row">
+        <input type="checkbox" id="previewModeToggle" />
+        <span>Chế độ kiểm tra (hiện thanh lý do ẩn thay vì ẩn hẳn)</span>
+      </label>
+    </section>
+
+    <!-- Vùng 1 -->
+    <section class="zone-card">
+      <div class="zone-header">
+        <div>
+          <h2>Vùng 1: Trang / Người đăng / Nhóm / Game</h2>
+          <p class="zone-desc">Ẩn mọi bài đăng (kể cả Gợi ý) từ tên trang, người đăng, nhóm hoặc tên game (VD: <em>Liên Minh Pro-gamer</em>, <em>League of Legends</em>).</p>
+        </div>
+        <button class="clear-btn" data-zone="zone1Entities">Xóa hết</button>
+      </div>
+      <div class="tag-input-box" id="zone1Box">
+        <div class="chips" id="zone1Chips"></div>
+        <input type="text" id="zone1Input" placeholder="Nhập tên rồi nhấn Enter hoặc dấu phẩy (,)..." />
+      </div>
+    </section>
+
+    <!-- Vùng 2 -->
+    <section class="zone-card">
+      <div class="zone-header">
+        <div>
+          <h2>Vùng 2: Từ khóa nội dung (dạng Tags)</h2>
+          <p class="zone-desc">Nhập các từ khóa ngăn cách bằng dấu phẩy <code>,</code> (không phân biệt hoa/thường).</p>
+        </div>
+        <button class="clear-btn" data-zone="zone2Tags">Xóa hết</button>
+      </div>
+      <div class="tag-input-box" id="zone2Box">
+        <div class="chips" id="zone2Chips"></div>
+        <input type="text" id="zone2Input" placeholder="VD: Yasuo, Faker, LMHT, leo rank..." />
+      </div>
+    </section>
+
+    <!-- Vùng 3 -->
+    <section class="zone-card">
+      <div class="zone-header">
+        <div>
+          <h2>Vùng 3: Hashtags</h2>
+          <p class="zone-desc">Nhập liền nhau như trên Facebook (VD: <code>#PLAYLEAGUE #LienMinhHuyenThoai #TocChien</code>), không phân biệt hoa/thường.</p>
+        </div>
+        <button class="clear-btn" data-zone="zone3Hashtags">Xóa hết</button>
+      </div>
+      <div class="tag-input-box" id="zone3Box">
+        <div class="chips" id="zone3Chips"></div>
+        <input type="text" id="zone3Input" placeholder="#PLAYLEAGUE #LienMinhHuyenThoai..." />
+      </div>
+    </section>
+
+    <footer class="footer">
+      <button id="restoreDefaultsBtn" class="secondary-btn">Khôi phục bộ lọc mặc định (LMHT)</button>
+      <span id="saveStatus" class="save-status">Đã lưu tự động</span>
+    </footer>
+  </div>
+
+  <script src="defaults.js"></script>
+  <script src="popup.js"></script>
+</body>
+</html>

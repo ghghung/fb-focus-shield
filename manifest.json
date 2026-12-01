@@ -1,0 +1,36 @@
+{
+  "manifest_version": 3,
+  "name": "FB Focus Shield - Lọc Bài Viết & Reels Facebook",
+  "version": "1.0.0",
+  "description": "Ẩn bài viết, bài gợi ý và tự động lướt qua Reels gây xao nhãng trên Facebook theo từ khóa, trang, game và hashtag.",
+  "permissions": [
+    "storage"
+  ],
+  "host_permissions": [
+    "https://www.facebook.com/*",
+    "https://web.facebook.com/*"
+  ],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "FB Focus Shield"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://www.facebook.com/*",
+        "https://web.facebook.com/*"
+      ],
+      "js": [
+        "defaults.js",
+        "content.js"
+      ],
+      "css": [
+        "content.css"
+      ],
+      "run_at": "document_idle"
+    }
+  ]
+}
